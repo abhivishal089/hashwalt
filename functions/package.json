@@ -1,0 +1,19 @@
+{
+  "name": "hashvault-functions",
+  "description": "Firebase Cloud Functions for HashVault PayPal Payouts REST API & Referral Credits",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.2.0"
+  },
+  "private": true
+}

@@ -1,0 +1,6 @@
+{
+  "name": "HashVault",
+  "description": "Cloud Bitcoin mining dashboard and Satoshi reward tracker with Firebase sync, live BTC pricing, referral bonuses, and PayPal payout architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

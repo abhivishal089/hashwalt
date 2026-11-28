@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud Bitcoin mining profile, hashrate configuration, active 4-hour session state, daily check-in streak, and Satoshi balance for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the dashboard."
+        },
+        "email": {
+          "type": "string",
+          "description": "User Google account email (private, owner-only read)."
+        },
+        "referralCode": {
+          "type": "string",
+          "description": "Immutable unique referral code assigned to the user."
+        },
+        "referredByCode": {
+          "type": "string",
+          "description": "Optional referral code redeemed once by the user for bonus hashrate."
+        },
+        "satoshiBalance": {
+          "type": "integer",
+          "description": "Current withdrawable Satoshi balance."
+        },
+        "totalMinedSatoshis": {
+          "type": "integer",
+          "description": "Lifetime cumulative Satoshis mined and rewarded."
+        },
+        "baseHashrateGhs": {
+          "type": "integer",
+          "description": "Base cloud mining hashrate in GH/s (default 150)."
+        },
+        "bonusHashrateGhs": {
+          "type": "integer",
+          "description": "Permanent bonus hashrate in GH/s earned via referrals."
+        },
+        "referralCount": {
+          "type": "integer",
+          "description": "Number of verified friends invited by this user."
+        },
+        "sessionActive": {
+          "type": "boolean",
+          "description": "Whether a 4-hour cloud mining session is currently active."
+        },
+        "sessionStartAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the active 4-hour mining session began (submitted via FieldValue.serverTimestamp())."
+        },
+        "sessionEndAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the active 4-hour mining session ends."
+        },
+        "sessionHashrateGhs": {
+          "type": "integer",
+          "description": "Effective hashrate in GH/s locked for the active mining session."
+        },
+        "boostEndAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiration timestamp of an active rewarded-ad hashrate boost."
+        },
+        "boostHashrateGhs": {
+          "type": "integer",
+          "description": "Temporary bonus hashrate in GH/s from rewarded video ads."
+        },
+        "lastCheckInAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's last daily check-in reward (enforces 24h cooldown)."
+        },
+        "checkInStreak": {
+          "type": "integer",
+          "description": "Consecutive daily check-in streak count."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable account creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "referralCode",
+        "satoshiBalance",
+        "totalMinedSatoshis",
+        "baseHashrateGhs",
+        "bonusHashrateGhs",
+        "referralCount",
+        "sessionActive",
+        "sessionHashrateGhs",
+        "boostHashrateGhs",
+        "checkInStreak",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralCodeEntry": {
+      "title": "ReferralCodeEntry",
+      "description": "Non-PII lookup document mapping a referral code to its owner UID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique uppercase referral code matching the document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this referral code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when registered (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["code", "ownerId", "createdAt"]
+    },
+    "WithdrawalTransaction": {
+      "title": "WithdrawalTransaction",
+      "description": "PayPal withdrawal request created atomically with Satoshi deduction and fulfilled by Cloud Function.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "paypalEmail": {
+          "type": "string",
+          "description": "Destination PayPal account email."
+        },
+        "amountUsd": {
+          "type": "number",
+          "description": "Requested payout amount in USD (minimum $5.00)."
+        },
+        "satoshisDeducted": {
+          "type": "integer",
+          "description": "Exact Satoshis atomically deducted from user balance."
+        },
+        "btcPriceUsd": {
+          "type": "number",
+          "description": "Live BTC/USD exchange rate at the time of withdrawal."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "PROCESSING", "COMPLETED", "FAILED"],
+          "description": "Payout lifecycle state; clients may only create PENDING records."
+        },
+        "paypalBatchId": {
+          "type": "string",
+          "description": "PayPal Payouts API batch identifier populated by Cloud Function."
+        },
+        "failureReason": {
+          "type": "string",
+          "description": "Error summary populated by Cloud Function if payout fails."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Request creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last status update server timestamp (FieldValue.serverTimestamp())."
+        },
+        "processedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when PayPal payout completed."
+        }
+      },
+      "required": [
+        "userId",
+        "paypalEmail",
+        "amountUsd",
+        "satoshisDeducted",
+        "btcPriceUsd",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Audit ledger entry for mining session claims, daily bonuses, boosts, and referrals.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SESSION_CLAIM",
+            "DAILY_CHECKIN",
+            "HASHRATE_BOOST",
+            "REFERRAL_BONUS",
+            "WITHDRAWAL_REQUEST"
+          ],
+          "description": "Category of reward or ledger event."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short human-readable event label."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Secondary metadata such as hashrate or PayPal recipient."
+        },
+        "satoshiDelta": {
+          "type": "integer",
+          "description": "Signed Satoshi change (+credit, -debit, 0 for hashrate-only events)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "type", "title", "subtitle", "satoshiDelta", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user mining state, hashrate, and Satoshi balance."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeEntry" },
+      "description": "Publicly verifiable referral code index without user PII."
+    },
+    "/users/{userId}/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalTransaction" },
+      "description": "User-owned PayPal withdrawal transaction history."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "User-owned mining and reward activity ledger."
+    }
+  }
+}

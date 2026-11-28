@@ -1,0 +1,302 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    // -------------------------------------------------------------------------
+    // UserProfile Validation & Anti-Tamper Helpers (Optimized < 250 expressions)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.referralCode is string && data.referralCode.size() >= 6 && data.referralCode.size() <= 16 &&
+               data.referralCode.matches('^[A-Z0-9\\-]+$') &&
+             (!('referredByCode' in data) || data.referredByCode == null ||
+               (data.referredByCode is string && data.referredByCode.size() <= 16 &&
+                data.referredByCode.matches('^[A-Z0-9\\-]*$'))) &&
+             data.satoshiBalance is int && data.satoshiBalance >= 0 && data.satoshiBalance <= 1000000000 &&
+             data.totalMinedSatoshis is int && data.totalMinedSatoshis >= 0 && data.totalMinedSatoshis <= 1000000000 &&
+             data.baseHashrateGhs is int && data.baseHashrateGhs >= 50 && data.baseHashrateGhs <= 500 &&
+             data.bonusHashrateGhs is int && data.bonusHashrateGhs >= 0 && data.bonusHashrateGhs <= 1000 &&
+             data.referralCount is int && data.referralCount >= 0 && data.referralCount <= 500 &&
+             data.sessionActive is bool &&
+             data.sessionHashrateGhs is int && data.sessionHashrateGhs >= 0 && data.sessionHashrateGhs <= 2000 &&
+             data.boostHashrateGhs is int && data.boostHashrateGhs >= 0 && data.boostHashrateGhs <= 250 &&
+             data.checkInStreak is int && data.checkInStreak >= 0 && data.checkInStreak <= 365 &&
+             (!('sessionStartAt' in data) || data.sessionStartAt == null || data.sessionStartAt is timestamp) &&
+             (!('sessionEndAt' in data) || data.sessionEndAt == null || data.sessionEndAt is timestamp) &&
+             (!('boostEndAt' in data) || data.boostEndAt == null || data.boostEndAt is timestamp) &&
+             (!('lastCheckInAt' in data) || data.lastCheckInAt == null || data.lastCheckInAt is timestamp) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidInitialUserKeys(data) {
+      return data.keys().hasAll([
+               'userId', 'displayName', 'email', 'referralCode',
+               'satoshiBalance', 'totalMinedSatoshis', 'baseHashrateGhs',
+               'bonusHashrateGhs', 'referralCount', 'sessionActive',
+               'sessionHashrateGhs', 'boostHashrateGhs', 'checkInStreak',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'displayName', 'email', 'referralCode',
+               'satoshiBalance', 'totalMinedSatoshis', 'baseHashrateGhs',
+               'bonusHashrateGhs', 'referralCount', 'sessionActive',
+               'sessionHashrateGhs', 'boostHashrateGhs', 'checkInStreak',
+               'createdAt', 'updatedAt'
+             ]);
+    }
+
+    // Rate = 6 Satoshis per GH/s per hour (3600s), clamped to 14,400s (4h) + 5 satoshi rounding buffer.
+    function maxClaimableSessionSatoshis(prev) {
+      let elapsedMs = request.time.toMillis() - prev.sessionStartAt.toMillis();
+      let clampedSec = elapsedMs < 0 ? 0 : (elapsedMs > 14400000 ? 14400 : int(elapsedMs / 1000));
+      return int((clampedSec * prev.sessionHashrateGhs * 6) / 3600) + 5;
+    }
+
+    function isValidStartSessionAction(data, prev, changed) {
+      let activeBoost = ('boostEndAt' in prev) && prev.boostEndAt is timestamp && prev.boostEndAt > request.time
+        ? prev.boostHashrateGhs : 0;
+      return changed.hasOnly(['sessionActive', 'sessionStartAt', 'sessionEndAt', 'sessionHashrateGhs', 'updatedAt']) &&
+             prev.sessionActive == false &&
+             data.sessionActive == true &&
+             data.sessionStartAt is timestamp &&
+             data.sessionStartAt <= request.time &&
+             data.sessionEndAt is timestamp &&
+             data.sessionEndAt <= request.time + duration.value(245, 'm') &&
+             data.sessionEndAt >= request.time + duration.value(235, 'm') &&
+             data.sessionHashrateGhs == prev.baseHashrateGhs + prev.bonusHashrateGhs + activeBoost;
+    }
+
+    function isValidSettleSessionAction(data, prev, changed) {
+      let delta = data.satoshiBalance - prev.satoshiBalance;
+      return changed.hasOnly(['sessionActive', 'satoshiBalance', 'totalMinedSatoshis', 'updatedAt']) &&
+             prev.sessionActive == true &&
+             ('sessionStartAt' in prev) &&
+             prev.sessionStartAt is timestamp &&
+             data.sessionActive == false &&
+             delta >= 0 &&
+             delta <= maxClaimableSessionSatoshis(prev) &&
+             data.totalMinedSatoshis == prev.totalMinedSatoshis + delta;
+    }
+
+    function isValidBoostAction(data, prev, changed) {
+      return changed.hasOnly(['boostEndAt', 'boostHashrateGhs', 'sessionHashrateGhs', 'updatedAt']) &&
+             data.boostHashrateGhs == 100 &&
+             data.boostEndAt is timestamp &&
+             data.boostEndAt <= request.time + duration.value(35, 'm') &&
+             data.boostEndAt >= request.time + duration.value(25, 'm') &&
+             data.sessionHashrateGhs <= prev.baseHashrateGhs + prev.bonusHashrateGhs + 100;
+    }
+
+    function isValidDailyCheckInAction(data, prev, changed) {
+      let delta = data.satoshiBalance - prev.satoshiBalance;
+      let cooldownOk = !('lastCheckInAt' in prev) ||
+                       prev.lastCheckInAt == null ||
+                       request.time >= prev.lastCheckInAt + duration.value(24, 'h');
+      return changed.hasOnly(['satoshiBalance', 'totalMinedSatoshis', 'lastCheckInAt', 'checkInStreak', 'updatedAt']) &&
+             cooldownOk &&
+             delta >= 100 && delta <= 500 &&
+             data.totalMinedSatoshis == prev.totalMinedSatoshis + delta &&
+             data.lastCheckInAt is timestamp &&
+             data.lastCheckInAt <= request.time &&
+             data.checkInStreak >= 1 &&
+             data.checkInStreak <= prev.checkInStreak + 1;
+    }
+
+    function isValidApplyReferralAction(data, prev, changed) {
+      let notYetReferred = !('referredByCode' in prev) ||
+                           prev.referredByCode == null ||
+                           prev.referredByCode == '';
+      return changed.hasOnly(['referredByCode', 'bonusHashrateGhs', 'updatedAt']) &&
+             notYetReferred &&
+             data.referredByCode is string &&
+             data.referredByCode.size() >= 6 &&
+             data.referredByCode.size() <= 16 &&
+             data.referredByCode != prev.referralCode &&
+             data.bonusHashrateGhs == prev.bonusHashrateGhs + 25 &&
+             exists(/databases/$(database)/documents/referralCodes/$(data.referredByCode));
+    }
+
+    function isValidWithdrawalDeductionAction(data, prev, changed) {
+      return changed.hasOnly(['satoshiBalance', 'updatedAt']) &&
+             data.satoshiBalance < prev.satoshiBalance &&
+             data.satoshiBalance >= 0;
+    }
+
+    function isValidUpdateDisplayNameAction(changed) {
+      return changed.hasOnly(['displayName', 'updatedAt']);
+    }
+
+    function isValidUserUpdate(data, prev) {
+      let changed = data.diff(prev).affectedKeys();
+      return isValidUserProfile(data) &&
+             data.userId == prev.userId &&
+             data.referralCode == prev.referralCode &&
+             data.createdAt == prev.createdAt &&
+             data.baseHashrateGhs == prev.baseHashrateGhs &&
+             data.referralCount == prev.referralCount && (
+               isValidStartSessionAction(data, prev, changed) ||
+               isValidSettleSessionAction(data, prev, changed) ||
+               isValidBoostAction(data, prev, changed) ||
+               isValidDailyCheckInAction(data, prev, changed) ||
+               isValidApplyReferralAction(data, prev, changed) ||
+               isValidWithdrawalDeductionAction(data, prev, changed) ||
+               isValidUpdateDisplayNameAction(changed)
+             );
+    }
+
+    // -------------------------------------------------------------------------
+    // ReferralCode Validation
+    // -------------------------------------------------------------------------
+    function isValidReferralCodeEntry(data, code) {
+      return data.keys().hasAll(['code', 'ownerId', 'createdAt']) &&
+             data.keys().hasOnly(['code', 'ownerId', 'createdAt']) &&
+             data.code is string && data.code == code &&
+             data.code.size() >= 6 && data.code.size() <= 16 &&
+             data.code.matches('^[A-Z0-9\\-]+$') &&
+             data.ownerId is string && data.ownerId == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Withdrawal Validation (Client can ONLY create PENDING; Admin SDK updates status)
+    // -------------------------------------------------------------------------
+    function isValidWithdrawalCreate(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'paypalEmail', 'amountUsd', 'satoshisDeducted',
+               'btcPriceUsd', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'paypalEmail', 'amountUsd', 'satoshisDeducted',
+               'btcPriceUsd', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.paypalEmail is string && data.paypalEmail.size() >= 5 && data.paypalEmail.size() <= 160 &&
+               data.paypalEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+             isNumber(data.amountUsd) && data.amountUsd >= 5.0 && data.amountUsd <= 10000.0 &&
+             data.satoshisDeducted is int && data.satoshisDeducted >= 100 && data.satoshisDeducted <= 1000000000 &&
+             isNumber(data.btcPriceUsd) && data.btcPriceUsd > 0 && data.btcPriceUsd <= 10000000 &&
+             data.status is string && data.status == 'PENDING' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Activity Ledger Validation
+    // -------------------------------------------------------------------------
+    function isValidActivityEvent(data, userId) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'subtitle', 'satoshiDelta', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'type', 'title', 'subtitle', 'satoshiDelta', 'createdAt']) &&
+             data.userId is string && data.userId == userId &&
+             data.type is string && data.type in [
+               'SESSION_CLAIM', 'DAILY_CHECKIN', 'HASHRATE_BOOST', 'REFERRAL_BONUS', 'WITHDRAWAL_REQUEST'
+             ] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.subtitle is string && data.subtitle.size() <= 160 &&
+             data.satoshiDelta is int && data.satoshiDelta >= -1000000000 && data.satoshiDelta <= 1000000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      // Strictly owner-only read (no list to protect email PII)
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      // Initial profile must start with 0 balance, 150 base GH/s, 0 bonus, no active session
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       hasValidInitialUserKeys(incoming()) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().satoshiBalance == 0 &&
+                       incoming().totalMinedSatoshis == 0 &&
+                       incoming().baseHashrateGhs == 150 &&
+                       incoming().bonusHashrateGhs == 0 &&
+                       incoming().referralCount == 0 &&
+                       incoming().sessionActive == false &&
+                       incoming().sessionHashrateGhs == 0 &&
+                       incoming().boostHashrateGhs == 0 &&
+                       incoming().checkInStreak == 0;
+
+      // Action-based update rules: impossible to arbitrarily inflate balance or hashrate
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserUpdate(incoming(), existing());
+
+      allow delete: if false;
+
+      match /withdrawals/{withdrawalId} {
+        allow get: if isValidId(withdrawalId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        // Atomic guarantee: withdrawal creation MUST deduct exact satoshisDeducted from parent user doc
+        allow create: if isValidId(withdrawalId) &&
+                         isOwner(userId) &&
+                         isValidWithdrawalCreate(incoming(), userId) &&
+                         getAfter(/databases/$(database)/documents/users/$(userId)).data.satoshiBalance ==
+                           get(/databases/$(database)/documents/users/$(userId)).data.satoshiBalance - incoming().satoshisDeducted;
+
+        // Only backend Cloud Functions (Admin SDK) may update withdrawal status or refund
+        allow update, delete: if false;
+      }
+
+      match /activity/{activityId} {
+        allow get: if isValidId(activityId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(activityId) &&
+                         isOwner(userId) &&
+                         isValidActivityEvent(incoming(), userId);
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /referralCodes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(code) &&
+                       isValidReferralCodeEntry(incoming(), code);
+      allow update, delete: if false;
+    }
+  }
+}

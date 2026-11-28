@@ -1,0 +1,65 @@
+<resources>
+    <string name="app_name">HashVault</string>
+    <string name="app_tagline">Cloud Bitcoin Mining &amp; Satoshi Rewards</string>
+
+    <!-- Navigation -->
+    <string name="nav_mining">Mine</string>
+    <string name="nav_wallet">Wallet</string>
+    <string name="nav_rewards">Rewards</string>
+
+    <!-- Auth -->
+    <string name="auth_headline">Cloud Mining.\nVerified Payouts.</string>
+    <string name="auth_subtitle">Activate 4-hour cloud hash sessions synced to Firebase and withdraw Satoshis straight to PayPal.</string>
+    <string name="auth_google_button">Sign in with Google</string>
+    <string name="auth_signing_in">Authenticating...</string>
+    <string name="auth_feature_cloud">4h Cloud Sessions</string>
+    <string name="auth_feature_live">Live BTC/USD</string>
+    <string name="auth_feature_paypal">PayPal Payouts</string>
+    <string name="auth_hero_desc">Cloud Bitcoin mining server core visualization</string>
+    <string name="auth_logo_desc">HashVault golden emblem</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_node_online">CLOUD NODE LIVE</string>
+    <string name="dashboard_node_standby">CLOUD NODE STANDBY</string>
+    <string name="dashboard_btc_live">BTC / USD</string>
+    <string name="dashboard_refresh_price">Refresh BTC price</string>
+    <string name="dashboard_start_mining">Start 4h Cloud Mining</string>
+    <string name="dashboard_claim_session">Claim Mining Rewards</string>
+    <string name="dashboard_stop_and_claim">Stop &amp; Claim Accrued</string>
+    <string name="dashboard_boost_title">Boost Hashrate +100 GH/s</string>
+    <string name="dashboard_boost_subtitle">Watch a short rewarded ad for 30 min turbo speed</string>
+    <string name="dashboard_boost_active">TURBO BOOST ACTIVE</string>
+    <string name="dashboard_boost_action">Boost Now</string>
+
+    <!-- Wallet -->
+    <string name="wallet_title">PayPal Payouts</string>
+    <string name="wallet_available_balance">Available Balance</string>
+    <string name="wallet_min_threshold_label">Minimum Payout Threshold ($5.00 USD)</string>
+    <string name="wallet_withdraw_heading">Request PayPal Withdrawal</string>
+    <string name="wallet_paypal_email_label">PayPal Email Address</string>
+    <string name="wallet_paypal_email_placeholder">you@example.com</string>
+    <string name="wallet_amount_usd_label">Amount (USD)</string>
+    <string name="wallet_submit_withdrawal">Withdraw to PayPal</string>
+    <string name="wallet_history_title">Payout History</string>
+    <string name="wallet_history_empty_title">No Withdrawals Yet</string>
+    <string name="wallet_history_empty_body">Reach $5.00 USD in Satoshis to dispatch your first automated PayPal payout.</string>
+
+    <!-- Rewards & Referrals -->
+    <string name="rewards_title">Rewards &amp; Referrals</string>
+    <string name="rewards_daily_title">Daily Check-In Bonus</string>
+    <string name="rewards_daily_claim">Claim Daily Bonus</string>
+    <string name="rewards_referral_title">Invite &amp; Boost Hashrate</string>
+    <string name="rewards_referral_subtitle">Share your unique code. Both you and your friend earn +25 GH/s permanent mining speed.</string>
+    <string name="rewards_copy_code">Copy Code</string>
+    <string name="rewards_share_code">Share Invite</string>
+    <string name="rewards_redeem_title">Redeem Friend\'s Code</string>
+    <string name="rewards_redeem_placeholder">HV-XXXXXX</string>
+    <string name="rewards_redeem_button">Apply Code</string>
+    <string name="rewards_activity_title">Recent Cloud Activity</string>
+    <string name="rewards_activity_empty">Start your first mining session or claim your daily bonus to see activity here.</string>
+    <string name="rewards_sign_out">Sign Out</string>
+
+    <!-- Errors & Messages -->
+    <string name="error_retry">Retry</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>
